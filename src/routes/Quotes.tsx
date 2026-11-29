@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Paperclip, Trash2 } from 'lucide-react';
 import { useApp } from '../lib/app';
-import { formatDate, euro, parseNumber, today, daysUntil } from '../lib/format';
+import { formatDate, formatTime, euro, parseNumber, today, daysUntil, dayOf } from '../lib/format';
 import { orderStatus } from '../lib/orders';
 import { STATUS, type Quote, type QuoteExtra, type QuoteStatus, type Attachment } from '../lib/types';
 import { Attachments } from '../ui/Attachments';
@@ -43,7 +43,7 @@ function ExtrasEditor({ extras, onChange }: { extras: ExtraDraft[]; onChange: (e
 }
 
 export default function Quotes() {
-  const { quotes, invoices, trades, companies, project, save, store } = useApp();
+  const { quotes, invoices, appointments, trades, companies, project, save, store } = useApp();
   const [opened, setOpenedRaw] = useState<Partial<Quote> | null>(null);
   /** Files of a quote that has not been saved yet. */
   const [draft, setDraft] = useState<Attachment[]>([]);
@@ -55,6 +55,22 @@ export default function Quotes() {
     setOpenedRaw(a);
   }
   const companyName = (id?: string | null) => companies.find((f) => f.id === id)?.name;
+
+  /**
+   * "Termin am 3. Dez., 14:00" while a quote is still open and an appointment
+   * with its company is coming up, so a requested quote shows that a site
+   * visit is already arranged. An appointment for another trade does not count.
+   */
+  const appointmentLine = (a: Quote) => {
+    if (!a.companyId || a.status === 'awarded' || a.status === 'rejected') return null;
+    // appointments is sorted by time, so the first match is the next one.
+    const next = appointments.find(
+      (t) => t.companyId === a.companyId && dayOf(t.start) >= today() && (!t.tradeId || !a.tradeId || t.tradeId === a.tradeId)
+    );
+    if (!next) return null;
+    const day = daysUntil(next.start) === 0 ? 'heute' : `am ${formatDate(next.start)}`;
+    return `Termin ${day}${next.allDay ? '' : `, ${formatTime(next.start)}`}`;
+  };
 
   const fields: Field[] = [
     { name: 'title', label: 'Worum geht es?', required: true },
@@ -139,6 +155,7 @@ export default function Quotes() {
                         {!!a.attachments?.length && <Paperclip size={13} aria-label="mit Datei" className="clip" />}
                       </span>
                       {a.status === 'awarded' && <span className={orderStatus(a, invoices).remaining < 0 ? 'is-urgent' : undefined}>{orderLine(a)}</span>}
+                      {appointmentLine(a) && <span>{appointmentLine(a)}</span>}
                       {/* Bar only when there is something to compare. */}
                       {contenders.length > 1 && a.amount != null && a.status !== 'rejected' && (
                         <span className="bar" style={{ width: `${(a.amount / max) * 100}%` }} />
