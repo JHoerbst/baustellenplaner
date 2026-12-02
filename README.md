@@ -51,7 +51,8 @@ und am Rechner.
   gruppiert nach Firma
 - **Pläne**: Grundrisse und Schnitte als PDF oder Bild, in der App zum
   Hineinzoomen und Verschieben (Finger, Mausrad, Doppeltipp), geordnet nach
-  eigenen Kategorien wie Grundriss oder Entwurf und nach Geschoss
+  eigenen Kategorien wie Grundriss oder Entwurf und nach Geschoss; Strecken
+  lassen sich im Plan abmessen, über den Maßstab (1:100) oder ein bekanntes Maß
 - **Fotos**: nach Raum und Datum abgelegt, zum Hineinzoomen; die App erinnert
   vor Putz, Estrich und Trockenbau ans Fotografieren der Leitungen
 - **Firmen**: mehrere Ansprechpersonen je Firma mit Funktion (z.B. Polier),

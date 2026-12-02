@@ -2,8 +2,11 @@ import { useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { formatDate } from '../lib/format';
+
+const isPdf = (p: Partial<Plan>) => !!p.attachment && /\.pdf$/i.test(p.attachment.name);
+const scaleText = (p: Partial<Plan>) => (p.metersPerUnit ? `1:${String(scaleOf(p.metersPerUnit)).replace('.', ',')}` : '');
 import type { Plan } from '../lib/types';
-import { PlanViewer } from '../ui/PlanViewer';
+import { PlanViewer, parseScale, scaleOf } from '../ui/PlanViewer';
 import { EntityForm, type Field } from '../ui/EntityForm';
 import { Empty, PageTitle } from '../ui/Layout';
 
@@ -34,8 +37,20 @@ export default function Plans() {
     { name: 'title', label: 'Bezeichnung', required: true },
     { name: 'category', label: 'Kategorie', suggestions, half: true },
     { name: 'floor', label: 'Geschoss', suggestions: floors, half: true },
+    // Images have no paper size; their scale comes from a known length in the viewer.
+    ...(editing && isPdf(editing) ? [{ name: 'scale', label: 'Maßstab, zum Messen', suggestions: ['1:50', '1:100', '1:200'] } satisfies Field] : []),
     { name: 'note', label: 'Notiz (z.B. Planstand, von wem)', type: 'textarea' },
   ];
+
+  async function savePlan(plan: Plan, { scale, ...rest }: Record<string, unknown>) {
+    let metersPerUnit = plan.metersPerUnit ?? null;
+    // Unchanged text keeps a scale found from a known length, which is more exact than the rounded display.
+    if (isPdf(plan) && (scale ?? '') !== scaleText(plan)) {
+      metersPerUnit = scale ? parseScale(String(scale)) : null;
+      if (scale && !metersPerUnit) throw new Error('Den Maßstab bitte als 1:100 eintragen.');
+    }
+    await save('Plan', plan.id, { ...rest, metersPerUnit });
+  }
 
   async function uploadFiles(files: FileList | null) {
     if (!files?.length || !project) return;
@@ -119,7 +134,7 @@ export default function Plans() {
               <li key={p.id} className="row">
                 <button type="button" className="row-main row-main--button" onClick={() => setOpened(p)}>
                   <strong>{p.title}</strong>
-                  <span>{[p.floor, p.note, p.createdAt && `hochgeladen ${formatDate(p.createdAt)}`].filter(Boolean).join(', ')}</span>
+                  <span>{[p.floor, isPdf(p) && scaleText(p), p.note, p.createdAt && `hochgeladen ${formatDate(p.createdAt)}`].filter(Boolean).join(', ')}</span>
                 </button>
                 <button type="button" className="icon-btn" onClick={() => setEditing(p)} aria-label={`${p.title} bearbeiten oder löschen`}>
                   <Pencil size={18} />
@@ -130,15 +145,23 @@ export default function Plans() {
         </section>
       ))}
 
-      {opened && <PlanViewer title={opened.title} attachment={opened.attachment} group={opened.group} onClose={() => setOpened(null)} />}
+      {opened && (
+        <PlanViewer
+          title={opened.title}
+          attachment={opened.attachment}
+          group={opened.group}
+          onClose={() => setOpened(null)}
+          measuring={{ metersPerUnit: opened.metersPerUnit, onCalibrate: (metersPerUnit) => save('Plan', opened.id, { metersPerUnit }) }}
+        />
+      )}
 
       {editing && (
         <EntityForm
           title="Plan bearbeiten"
           fields={fields}
-          value={editing}
+          value={{ ...editing, scale: scaleText(editing) }}
           onClose={() => setEditing(null)}
-          onSave={(d) => save('Plan', editing.id, d)}
+          onSave={(d) => savePlan(editing, d)}
           onDelete={() => deletePlan(editing)}
         />
       )}

@@ -82,7 +82,15 @@ export type Task = InProject & {
   note?: string | null;
 };
 
-export type Plan = InProject & { title: string; category?: string | null; floor?: string | null; attachment: Attachment; note?: string | null };
+export type Plan = InProject & {
+  title: string;
+  category?: string | null;
+  floor?: string | null;
+  attachment: Attachment;
+  note?: string | null;
+  /** Real metres per plan unit (PDF point or image pixel), for measuring. */
+  metersPerUnit?: number | null;
+};
 
 export type Assignment = InProject & {
   tradeId?: string | null;

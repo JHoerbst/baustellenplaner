@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ChevronLeft, ChevronRight, Minus, Plus, Scan, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { ChevronLeft, ChevronRight, Minus, Plus, Ruler, Scan, X } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { useApp } from '../lib/app';
 import type { Attachment } from '../lib/types';
+import { parseNumber } from '../lib/format';
 
 /** Resolution of the overview; sharpness comes from the detail canvas, see below. */
 const MAX_PIXEL = 4e6;
@@ -24,11 +25,48 @@ async function loadPdf(url: string): Promise<PDFDocumentProxy> {
 
 type Point = { x: number; y: number };
 
+/** A PDF point (1/72 inch) in metres on paper; at 1:100 it stands for 100 times that. */
+export const PDF_POINT_METERS = 0.0254 / 72;
+
+/** Plan scale (the 100 of 1:100) for metres per PDF point, e.g. 100 or 98,7. */
+export const scaleOf = (metersPerUnit: number) => Math.round((metersPerUnit / PDF_POINT_METERS) * 10) / 10;
+
+/** "1:100", "1 : 50", "100" or "98,7" -> metres per PDF point; null if it is no usable scale. */
+export function parseScale(text: string): number | null {
+  const n = parseNumber(text.replace(/^\s*1\s*:/, ''));
+  return n != null && n >= 1 && n <= 100_000 ? n * PDF_POINT_METERS : null;
+}
+
+const metres = new Intl.NumberFormat('de-AT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const scaleNumber = new Intl.NumberFormat('de-AT', { maximumFractionDigits: 1 });
+
+/** A tap places a measuring point only if the finger moved less than this. */
+const TAP_SLOP = 8;
+
+type Measuring = {
+  metersPerUnit?: number | null;
+  /** Stores the scale found by the person; the viewer keeps using it right away. */
+  onCalibrate: (metersPerUnit: number) => Promise<void>;
+};
+
 /**
  * Full-screen view of a plan (PDF or image): drag to pan, two fingers,
  * mouse wheel or double tap to zoom.
  */
-export function PlanViewer({ title, attachment, group, onClose }: { title: string; attachment: Attachment; group: string; onClose: () => void }) {
+export function PlanViewer({
+  title,
+  attachment,
+  group,
+  onClose,
+  measuring,
+}: {
+  title: string;
+  attachment: Attachment;
+  group: string;
+  onClose: () => void;
+  /** Offers the ruler; plans have it, photos do not. */
+  measuring?: Measuring;
+}) {
   const { store } = useApp();
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -47,6 +85,14 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
   const [pageSize, setPageSize] = useState<{ w: number; h: number } | null>(null);
   const [t, setT] = useState<View>({ x: 0, y: 0, k: 1 });
   const [failure, setFailure] = useState('');
+
+  const [measureMode, setMeasureMode] = useState(false);
+  /** Measuring points in plan units, so they stay put while zooming. */
+  const [points, setPoints] = useState<Point[]>([]);
+  const [metersPerUnit, setMetersPerUnit] = useState(measuring?.metersPerUnit ?? null);
+  const [calibrating, setCalibrating] = useState(false);
+  /** Where the current one-finger touch started and whether it is still a tap. */
+  const tap = useRef<{ start: Point; isTap: boolean } | null>(null);
 
   useEffect(() => {
     const d = dialog.current!;
@@ -138,6 +184,10 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
       if (cancelled) return;
       targetCanvas.width = buffer.width;
       targetCanvas.height = buffer.height;
+      // Fixed CSS size: when the stage changes height (e.g. the measuring panel
+      // opens), the detail must not be stretched to the new size.
+      targetCanvas.style.width = `${b.clientWidth}px`;
+      targetCanvas.style.height = `${b.clientHeight}px`;
       // pdf.js fills the whole canvas white; only the page's area is copied over.
       const x0 = Math.max(0, Math.ceil(t.x * dpr));
       const y0 = Math.max(0, Math.ceil(t.y * dpr));
@@ -162,6 +212,15 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
     fitScale.current = k;
     setT({ k, x: (b.clientWidth - pageSize.w * k) / 2, y: (b.clientHeight - pageSize.h * k) / 2 });
   }, [pageSize]);
+
+  // Redraw the detail when the stage changes size without a resize of the window.
+  useEffect(() => {
+    const b = stage.current;
+    if (!b) return;
+    const observer = new ResizeObserver(() => setT((s) => ({ ...s })));
+    observer.observe(b);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     fitToStage();
@@ -201,6 +260,8 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
   function onDown(e: PointerEvent<HTMLDivElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A second finger turns the touch into a gesture.
+    tap.current = pointers.current.size === 1 ? { start: { x: e.clientX, y: e.clientY }, isTap: true } : null;
   }
 
   function onMove(e: PointerEvent<HTMLDivElement>) {
@@ -209,6 +270,7 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
     if (!previous) return;
     const next = { x: e.clientX, y: e.clientY };
     all.set(e.pointerId, next);
+    if (tap.current && Math.hypot(next.x - tap.current.start.x, next.y - tap.current.start.y) > TAP_SLOP) tap.current.isTap = false;
 
     if (all.size === 1) {
       setT((s) => ({ ...s, x: s.x + next.x - previous.x, y: s.y + next.y - previous.y }));
@@ -222,9 +284,23 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
     }
   }
 
-  const onUp = (e: PointerEvent<HTMLDivElement>) => pointers.current.delete(e.pointerId);
+  function onUp(e: PointerEvent<HTMLDivElement>) {
+    pointers.current.delete(e.pointerId);
+    if (e.type !== 'pointerup' || !measureMode || !tap.current?.isTap) return;
+    tap.current = null;
+    const s = toStage(e.clientX, e.clientY);
+    const p = { x: (s.x - t.x) / t.k, y: (s.y - t.y) / t.k };
+    // A third tap starts a new distance.
+    setPoints((previous) => (previous.length >= 2 ? [p] : [...previous, p]));
+    setCalibrating(false);
+  }
+
+  /** Length of the measured distance in plan units. */
+  const units = points.length === 2 ? Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y) : 0;
+  const isPdf = !!pdf;
 
   function goToPage(toPage: number) {
+    setPoints([]);
     setPageSize(null);
     setPage(null);
     setSharpView(null);
@@ -253,6 +329,21 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
             </button>
           </span>
         )}
+        {measuring && (
+          <button
+            type="button"
+            className={`icon-btn${measureMode ? ' is-on' : ''}`}
+            aria-pressed={measureMode}
+            onClick={() => {
+              setMeasureMode(!measureMode);
+              setPoints([]);
+              setCalibrating(false);
+            }}
+            aria-label="Messen"
+          >
+            <Ruler size={20} />
+          </button>
+        )}
         <button type="button" className="icon-btn" onClick={() => zoom(1 / 1.5)} aria-label="Verkleinern">
           <Minus size={20} />
         </button>
@@ -269,14 +360,17 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
 
       <div
         ref={stage}
-        className="stage"
+        className={`stage${measureMode ? ' is-measuring' : ''}`}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
-        onDoubleClick={(e) =>
-          t.k > fitScale.current * 1.5 ? fitToStage() : zoom(3, toStage(e.clientX, e.clientY))
-        }
+        onDoubleClick={(e) => {
+          // While measuring, taps set points and must not zoom as well.
+          if (measureMode) return;
+          if (t.k > fitScale.current * 1.5) fitToStage();
+          else zoom(3, toStage(e.clientX, e.clientY));
+        }}
       >
         <div
           className="stage-plan"
@@ -313,8 +407,124 @@ export function PlanViewer({ title, attachment, group, onClose }: { title: strin
             }
           />
         )}
+        {measureMode && points.length > 0 && (
+          <svg className="measure-overlay" aria-hidden="true">
+            {points.length === 2 && (
+              <line x1={t.x + points[0].x * t.k} y1={t.y + points[0].y * t.k} x2={t.x + points[1].x * t.k} y2={t.y + points[1].y * t.k} />
+            )}
+            {points.map((p, i) => (
+              <circle key={i} cx={t.x + p.x * t.k} cy={t.y + p.y * t.k} r={6} />
+            ))}
+          </svg>
+        )}
         {failure ? <p className="stage-status error">{failure}</p> : !pageSize && <p className="stage-status">Lädt …</p>}
       </div>
+
+      {measureMode && measuring && (
+        <MeasurePanel
+          points={points.length}
+          units={units}
+          isPdf={isPdf}
+          metersPerUnit={metersPerUnit}
+          calibrating={calibrating || (points.length === 2 && !metersPerUnit)}
+          onCalibrateStart={() => setCalibrating(true)}
+          onCalibrate={async (value) => {
+            await measuring.onCalibrate(value);
+            setMetersPerUnit(value);
+            setCalibrating(false);
+          }}
+        />
+      )}
     </dialog>
+  );
+}
+
+/** Below the plan while measuring: the hint, the result, or the form for the scale. */
+function MeasurePanel({
+  points,
+  units,
+  isPdf,
+  metersPerUnit,
+  calibrating,
+  onCalibrateStart,
+  onCalibrate,
+}: {
+  points: number;
+  units: number;
+  isPdf: boolean;
+  metersPerUnit: number | null;
+  calibrating: boolean;
+  onCalibrateStart: () => void;
+  onCalibrate: (metersPerUnit: number) => Promise<void>;
+}) {
+  const [scale, setScale] = useState('');
+  const [length, setLength] = useState('');
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (points < 2) {
+    return (
+      <div className="measure-panel">
+        <p>{points === 0 ? 'Tipp auf den Anfang der Strecke.' : 'Jetzt auf das Ende.'} Zum genauen Treffen vorher hineinzoomen.</p>
+      </div>
+    );
+  }
+
+  if (!calibrating && metersPerUnit) {
+    return (
+      <div className="measure-panel">
+        <p className="measure-result">
+          <strong>{metres.format(units * metersPerUnit)} m</strong>
+          {isPdf && <span>Maßstab 1:{scaleNumber.format(scaleOf(metersPerUnit))}</span>}
+        </p>
+        <button type="button" className="btn" onClick={onCalibrateStart}>
+          Abgleichen
+        </button>
+      </div>
+    );
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setFailure('');
+    // A known length beats the printed scale: it also catches a plan printed smaller.
+    const known = parseNumber(length);
+    const value = known != null && known > 0 ? known / units : isPdf ? parseScale(scale) : null;
+    if (!value) {
+      setFailure(isPdf ? 'Trag den Maßstab ein, z.B. 1:100, oder wie lang die Strecke in echt ist.' : 'Trag ein, wie lang die Strecke in echt ist.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await onCalibrate(value);
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : String(err));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form className="measure-panel measure-form" onSubmit={submit}>
+      <p>{metersPerUnit ? 'Mit einem bekannten Maß abgleichen:' : 'Für Meter fehlt noch der Maßstab.'}</p>
+      {isPdf && (
+        <label>
+          Maßstab
+          <input value={scale} onChange={(e) => setScale(e.target.value)} placeholder="1:100" inputMode="decimal" />
+        </label>
+      )}
+      <label>
+        {isPdf ? 'oder: die Strecke ist' : 'Die Strecke ist'}
+        <input value={length} onChange={(e) => setLength(e.target.value)} placeholder="z.B. 11,00" inputMode="decimal" />
+        m lang
+      </label>
+      {failure && (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      )}
+      <button type="submit" className="btn btn--primary" disabled={busy}>
+        Übernehmen
+      </button>
+    </form>
   );
 }

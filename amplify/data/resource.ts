@@ -293,6 +293,9 @@ const schema = a.schema({
       // Same free text as on rooms, e.g. "EG".
       floor: a.string(),
       attachment: a.ref('Attachment').required(),
+      // For measuring: real metres per plan unit (PDF point or image pixel),
+      // set from the scale (1:100) or from a known length on the plan.
+      metersPerUnit: a.float(),
       note: a.string(),
     })
     .authorization((allow) => [allow.groupDefinedIn('group')]),
