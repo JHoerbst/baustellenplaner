@@ -44,7 +44,8 @@ und am Rechner.
   mit einem Tipp neu anlegen
 - **Aufgaben**: mit Zuständigkeit, Frist und Raum, Filter „Meine"
 - **Notizen**: von überall ein Tipp zum leeren Textfeld, etwa während eines
-  Anrufs; Firma und Gewerk lassen sich später zuordnen
+  Anrufs; Firma und Gewerk lassen sich später zuordnen, Erledigtes wird
+  abgehakt und bleibt zum Nachlesen
 - **Entscheidungen**: offene Fragen wie Fliesen oder Steckdosen mit
   Möglichkeiten, Preis und dem Datum, bis wann es feststehen muss
 - **Mängel**: mit Foto, Raum, zuständiger Firma und Frist bis zur Behebung,

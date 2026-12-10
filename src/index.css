@@ -1177,6 +1177,12 @@ input[type='file'] {
   overflow-wrap: anywhere;
 }
 
+/* Inside a row button the note text keeps the size of a title, not of the grey line below. */
+.row-main > span.note-text {
+  font-size: inherit;
+  color: inherit;
+}
+
 .note-text--clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;

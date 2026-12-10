@@ -199,6 +199,8 @@ const schema = a.schema({
       companyId: a.id(),
       tradeId: a.id(),
       author: a.string(),
+      // Dealt with: kept for reference instead of deleted.
+      done: a.boolean(),
     })
     .authorization((allow) => [allow.groupDefinedIn('group')]),
 

@@ -115,6 +115,8 @@ export type Note = InProject & {
   companyId?: string | null;
   tradeId?: string | null;
   author?: string | null;
+  /** Dealt with: kept for reference instead of deleted. */
+  done?: boolean | null;
 };
 
 export const INVOICE_CATEGORY = {

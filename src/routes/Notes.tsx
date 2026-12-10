@@ -46,6 +46,29 @@ export default function Notes() {
   const visible = term
     ? notes.filter((n) => [n.text, companyName(n.companyId), tradeName(n.tradeId)].join(' ').toLowerCase().includes(term))
     : notes;
+  // Done notes are kept for reference; a search finds them along with the open ones.
+  const open = visible.filter((n) => !n.done);
+  const done = visible.filter((n) => n.done);
+
+  const row = (n: Note) => (
+    <li key={n.id} className="row">
+      <input
+        type="checkbox"
+        className="checkbox"
+        checked={!!n.done}
+        onChange={() => store.update('Note', n.id, { done: !n.done })}
+        aria-label={n.done ? 'Notiz wieder öffnen' : 'Notiz als erledigt markieren'}
+      />
+      <button type="button" className={`row-main row-main--button${n.done ? ' is-faded' : ''}`} onClick={() => setOpened(n)}>
+        <span className="note-text">{n.text}</span>
+        <span>
+          {[n.createdAt && `${formatDate(n.createdAt)}, ${formatTime(n.createdAt)}`, companyName(n.companyId), tradeName(n.tradeId), memberName(n.author)]
+            .filter(Boolean)
+            .join(', ')}
+        </span>
+      </button>
+    </li>
+  );
 
   return (
     <>
@@ -94,23 +117,13 @@ export default function Notes() {
         />
       )}
 
-      {visible.length > 0 && (
-        <ul className="list">
-          {visible.map((n) => (
-            <li key={n.id}>
-              <button type="button" className="row row--button" onClick={() => setOpened(n)}>
-                <div className="row-main">
-                  <p className="note-text">{n.text}</p>
-                  <span>
-                    {[n.createdAt && `${formatDate(n.createdAt)}, ${formatTime(n.createdAt)}`, companyName(n.companyId), tradeName(n.tradeId), memberName(n.author)]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </span>
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {open.length > 0 && <ul className="list">{open.map(row)}</ul>}
+      {done.length > 0 && (
+        // A search opens the done ones, so hits are not hidden.
+        <details className="block" open={!!term}>
+          <summary>Erledigt ({done.length})</summary>
+          <ul className="list">{done.map(row)}</ul>
+        </details>
       )}
       {term && visible.length === 0 && <p className="empty">Keine Notiz enthält „{search.trim()}“.</p>}
 

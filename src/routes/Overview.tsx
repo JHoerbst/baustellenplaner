@@ -98,6 +98,9 @@ export default function Overview() {
   const invoicedTotal = orders.reduce((s, o) => s + o.invoiced, 0);
   const awardedCount = new Set(awarded.map((a) => a.tradeId)).size;
 
+  // Notes marked as done stay on the notes page but leave the overview.
+  const openNotes = notes.filter((n) => !n.done);
+
   return (
     <>
       <ol className="ruler" aria-label="Die nächsten 14 Tage">
@@ -346,13 +349,13 @@ export default function Overview() {
         )}
       </section>
 
-      {notes.length > 0 && (
+      {openNotes.length > 0 && (
         <section className="block">
           <h2>
             <Link to="/notizen">Letzte Notizen</Link>
           </h2>
           <ul className="list">
-            {notes.slice(0, 3).map((n) => (
+            {openNotes.slice(0, 3).map((n) => (
               <li key={n.id} className="row">
                 <div className="row-main">
                   <p className="note-text note-text--clamped">{n.text}</p>
