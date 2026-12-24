@@ -28,8 +28,11 @@ function fromForm({ date, from, to, ...rest }: Record<string, unknown>, before: 
   return { ...rest, start: start.toISOString(), endTime, allDay: false };
 }
 
+/** Select value that stands for "create a new company". */
+const NEW_COMPANY = '__new';
+
 export default function Appointments() {
-  const { appointments, trades, companies, save, store } = useApp();
+  const { appointments, trades, companies, project, save, store } = useApp();
   const [opened, setOpened] = useState<Partial<Appointment> | null>(null);
 
   // The quick action in the header links here with ?neu=1: open the empty
@@ -48,10 +51,35 @@ export default function Appointments() {
     { name: 'from', label: 'Uhrzeit, falls bekannt', type: 'time', half: true },
     { name: 'to', label: 'Bis', type: 'time', half: true, showWhen: (inputs) => !!inputs.from },
     { name: 'place', label: 'Ort' },
-    { name: 'companyId', label: 'Firma', type: 'select', half: true, options: companies.map((f) => ({ value: f.id, label: f.name })) },
+    {
+      name: 'companyId',
+      label: 'Firma',
+      type: 'select',
+      half: true,
+      options: [...companies.map((f) => ({ value: f.id, label: f.name })), { value: NEW_COMPANY, label: '+ Neue Firma' }],
+    },
     { name: 'tradeId', label: 'Gewerk', type: 'select', half: true, options: trades.map((g) => ({ value: g.id, label: g.name })) },
+    // A company that is not in the list yet is created together with the appointment.
+    { name: 'newCompany', label: 'Name der neuen Firma', required: true, half: true, showWhen: (inputs) => inputs.companyId === NEW_COMPANY },
+    { name: 'newCompanyPhone', label: 'Telefon', type: 'tel', half: true, showWhen: (inputs) => inputs.companyId === NEW_COMPANY },
     { name: 'note', label: 'Notiz', type: 'textarea' },
   ];
+
+  async function saveAppointment(form: Record<string, unknown>, before: Partial<Appointment>) {
+    const { newCompany, newCompanyPhone, ...rest } = form;
+    let companyId = rest.companyId;
+    if (companyId === NEW_COMPANY) {
+      if (!project) throw new Error('Kein Projekt gewählt.');
+      const company = await store.create('Company', {
+        name: String(newCompany).trim(),
+        phone: newCompanyPhone ? String(newCompanyPhone) : null,
+        group: project.group,
+        projectId: project.id,
+      });
+      companyId = company.id;
+    }
+    await save('Appointment', before.id, fromForm({ ...rest, companyId }, before));
+  }
 
   const upcoming = appointments.filter((t) => dayOf(t.start) >= today());
   const past = appointments.filter((t) => dayOf(t.start) < today()).reverse();
@@ -121,7 +149,7 @@ export default function Appointments() {
           fields={fields}
           value={toForm(opened)}
           onClose={() => setOpened(null)}
-          onSave={(d) => save('Appointment', opened.id, fromForm(d, opened))}
+          onSave={(d) => saveAppointment(d, opened)}
           onDelete={opened.id ? () => store.remove('Appointment', opened.id!) : undefined}
         />
       )}
