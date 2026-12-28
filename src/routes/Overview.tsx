@@ -5,7 +5,8 @@ import { orderWarning } from '../lib/materialOrders';
 import { orderStatus } from '../lib/orders';
 import { DEFAULT_HOUSEHOLD, presenceOn } from '../lib/presence';
 import { photoReminders } from '../lib/reminders';
-import { formatDate, euro, isoDay, relativeDay, dayOf, daysUntil, appointmentTime } from '../lib/format';
+import type { Appointment } from '../lib/types';
+import { formatDate, euro, isoDay, relativeDay, dayOf, daysUntil, daysBetween, appointmentTime, daySpan, isMultiDay, isOnDay, lastDayOf } from '../lib/format';
 
 const WEEKDAY_NAMES = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 
@@ -42,7 +43,7 @@ export default function Overview() {
     return {
       day,
       d,
-      appointments: appointments.filter((t) => dayOf(t.start) === day).length,
+      appointments: appointments.filter((t) => isOnDay(t, day)).length,
       deadlines:
         tasks.filter((a) => !a.done && a.dueDate === day).length +
         quotes.filter((a) => a.validUntil === day && (a.status === 'received' || a.status === 'negotiating')).length +
@@ -66,12 +67,15 @@ export default function Overview() {
   const week = days.slice(0, WEEK_DAYS).map(({ day, d }) => ({
     day,
     d,
-    items: appointments.filter((t) => dayOf(t.start) === day),
+    items: appointments.filter((t) => isOnDay(t, day)),
     ...whoIsThere(day),
   }));
   // Tomorrow gets its own block: who comes decides what has to be ready tonight.
   const tomorrow = { day: days[1].day, ...whoIsThere(days[1].day) };
   const lastWeekDay = week[week.length - 1].day;
+  /** "Tag 2 von 3" for appointments over several days. */
+  const dayCount = (t: Appointment, day: string) =>
+    isMultiDay(t) && `Tag ${daysBetween(dayOf(t.start), day) + 1} von ${daysBetween(dayOf(t.start), lastDayOf(t)) + 1}`;
   const later = appointments.filter((t) => dayOf(t.start) > lastWeekDay).slice(0, LATER_SHOWN);
 
   const openTasks = tasks
@@ -180,12 +184,12 @@ export default function Overview() {
               <div className="week-items">
                 {items.map((t) => (
                   <Link key={t.id} to="/termine" className="week-item">
-                    <time dateTime={t.allDay ? dayOf(t.start) : t.start} className={t.allDay ? 'is-all-day' : undefined}>
-                      {appointmentTime(t)}
+                    <time dateTime={t.allDay || dayOf(t.start) < day ? day : t.start} className={t.allDay || dayOf(t.start) < day ? 'is-all-day' : undefined}>
+                      {appointmentTime(t, day)}
                     </time>
                     <span>
                       <strong>{t.title}</strong>
-                      {[companyName(t.companyId), t.place].filter(Boolean).join(', ')}
+                      {[dayCount(t, day), companyName(t.companyId), t.place].filter(Boolean).join(', ')}
                     </span>
                   </Link>
                 ))}
@@ -207,7 +211,7 @@ export default function Overview() {
                   </div>
                   <div className="row-main">
                     <strong>{t.title}</strong>
-                    <span>{[companyName(t.companyId), t.place].filter(Boolean).join(', ') || relativeDay(t.start)}</span>
+                    <span>{[isMultiDay(t) && daySpan(t), companyName(t.companyId), t.place].filter(Boolean).join(', ') || relativeDay(t.start)}</span>
                   </div>
                 </li>
               ))}

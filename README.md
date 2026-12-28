@@ -40,8 +40,8 @@ und am Rechner.
   sichtbar, mit Warnung, wenn es zu spät käme
 - **Kalender-Abo**: Termine, Fristen und Einsätze als Abo in Google oder
   Apple Kalender, über einen geheimen Link je Projekt
-- **Termine**: nach Tagen gruppiert, mit Firma und Ort; von jeder Seite aus
-  mit einem Tipp neu anlegen
+- **Termine**: nach Tagen gruppiert, mit Firma und Ort, auch über mehrere
+  Tage; von jeder Seite aus mit einem Tipp neu anlegen
 - **Aufgaben**: mit Zuständigkeit, Frist und Raum, Filter „Meine"
 - **Notizen**: von überall ein Tipp zum leeren Textfeld, etwa während eines
   Anrufs; Firma und Gewerk lassen sich später zuordnen, Erledigtes wird

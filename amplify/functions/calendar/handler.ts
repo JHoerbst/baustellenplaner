@@ -73,7 +73,7 @@ export const handler = async (event: UrlEvent) => {
     title: [a.title, companyName(a.companyId)].filter(Boolean).join(', '),
     // Without a time of day the entry is all-day, on the calendar day it has in the feed's time zone.
     start: a.allDay ? dayIn(a.start, timezone) : a.start,
-    end: a.allDay ? null : a.endTime,
+    end: a.allDay && a.endTime ? dayIn(a.endTime, timezone) : a.endTime,
     location: a.place,
     description: a.note,
     changed: a.updatedAt,

@@ -19,8 +19,34 @@ const noon = (day: string) => new Date(`${day}T12:00`);
 export const formatDate = (value: string) => shortDateFormat.format(noon(dayOf(value)));
 export const longDay = (day: string) => longDayFormat.format(noon(day));
 export const formatTime = (iso: string) => timeFormat.format(new Date(iso));
-/** Time of an appointment for lists; appointments without a time of day read "ganztags". */
-export const appointmentTime = (a: { start: string; allDay?: boolean | null }) => (a.allDay ? 'ganztags' : formatTime(a.start));
+
+type Span = { start: string; endTime?: string | null; allDay?: boolean | null };
+
+/** Last calendar day of an appointment. A timed one that ends at midnight does not reach into the new day. */
+export function lastDayOf(a: Span): string {
+  const first = dayOf(a.start);
+  if (!a.endTime) return first;
+  const last = a.allDay ? dayOf(a.endTime) : isoDay(new Date(+new Date(a.endTime) - 1));
+  return last > first ? last : first;
+}
+
+export const isMultiDay = (a: Span) => lastDayOf(a) > dayOf(a.start);
+/** Whether an appointment takes place on a day, its first and last day included. */
+export const isOnDay = (a: Span, day: string) => dayOf(a.start) <= day && day <= lastDayOf(a);
+/** "3. Dez. bis 5. Dez." */
+export const daySpan = (a: Span) => `${formatDate(a.start)} bis ${formatDate(lastDayOf(a))}`;
+
+/**
+ * Time of an appointment for lists, as it applies to one of its days (the
+ * first if none is given): the start on the first day, "bis 16:00" on the
+ * last, "ganztags" in between and for appointments without a time of day.
+ */
+export function appointmentTime(a: Span, day = dayOf(a.start)): string {
+  if (a.allDay) return 'ganztags';
+  if (day <= dayOf(a.start)) return formatTime(a.start);
+  return a.endTime && day === dayOf(a.endTime) ? `bis ${formatTime(a.endTime)}` : 'ganztags';
+}
+
 /** ISO timestamp -> local HH:MM, the value of <input type="time">. */
 export function clockOf(iso: string): string {
   const d = new Date(iso);

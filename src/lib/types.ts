@@ -63,6 +63,7 @@ export type Quote = InProject & {
 export type Appointment = InProject & {
   title: string;
   start: string;
+  /** May fall on a later day than start. All-day: local midnight of the last day (inclusive), null for a single day. */
   endTime?: string | null;
   /** No time of day: the whole day, or the time is not known yet. start is then local midnight. */
   allDay?: boolean | null;

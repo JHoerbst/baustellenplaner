@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Paperclip, Trash2 } from 'lucide-react';
 import { useApp } from '../lib/app';
-import { formatDate, formatTime, euro, parseNumber, today, daysUntil, dayOf } from '../lib/format';
+import { formatDate, formatTime, euro, parseNumber, today, daysUntil, dayOf, lastDayOf } from '../lib/format';
 import { orderStatus } from '../lib/orders';
 import { STATUS, type Quote, type QuoteExtra, type QuoteStatus, type Attachment } from '../lib/types';
 import { Attachments } from '../ui/Attachments';
@@ -65,9 +65,11 @@ export default function Quotes() {
     if (!a.companyId || a.status === 'awarded' || a.status === 'rejected') return null;
     // appointments is sorted by time, so the first match is the next one.
     const next = appointments.find(
-      (t) => t.companyId === a.companyId && dayOf(t.start) >= today() && (!t.tradeId || !a.tradeId || t.tradeId === a.tradeId)
+      (t) => t.companyId === a.companyId && lastDayOf(t) >= today() && (!t.tradeId || !a.tradeId || t.tradeId === a.tradeId)
     );
     if (!next) return null;
+    // Already running, over several days.
+    if (dayOf(next.start) < today()) return `Termin läuft bis ${lastDayOf(next) === today() ? 'heute' : formatDate(lastDayOf(next))}`;
     const day = daysUntil(next.start) === 0 ? 'heute' : `am ${formatDate(next.start)}`;
     return `Termin ${day}${next.allDay ? '' : `, ${formatTime(next.start)}`}`;
   };
