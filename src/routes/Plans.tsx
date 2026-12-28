@@ -11,7 +11,7 @@ import { EntityForm, type Field } from '../ui/EntityForm';
 import { Empty, PageTitle } from '../ui/Layout';
 
 /** Offered while typing a category; any other text makes a new one. */
-const USUAL_CATEGORIES = ['Grundriss', 'Bestandsplan', 'Entwurf', 'Schnitt', 'Ansicht', 'Einreichplan', 'Detail', 'Lageplan', 'Elektro', 'Installation'];
+const USUAL_CATEGORIES = ['Grundriss', 'Bestandsplan', 'Entwurf', 'Schnitt', 'Ansicht', 'Einreichplan', 'Detail', 'Lageplan', 'Anschlussplan', 'Elektro', 'Installation'];
 const NO_CATEGORY = 'Ohne Kategorie';
 
 export default function Plans() {
